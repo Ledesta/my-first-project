@@ -35,3 +35,6 @@ Each report also marks the three stories most likely to attract wide public atte
 | Date | Report |
 |------|--------|
 | 2026-12-12 | [Discovery Report #1](discovery-reports/2026-12-12-discovery-report.md) |
+| 2026-12-12 | [Discovery Report #2 (with Zethiopia headlines)](discovery-reports/2026-12-12-discovery-report-2.md) |
+
+See also: [EDITORIAL-IDENTITY.md](EDITORIAL-IDENTITY.md) (Zethiopia positioning, headline guardrails and success metrics; working proposals).
