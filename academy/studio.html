@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Recording studio</title>
+<meta name="claude:search" content="The teacher's recording page for the Amharic course. It lists every line in the lessons, records each one by microphone, and exports the audio folder the website plays.">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/site.css">
+<style>.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}.li [lang=am]{font-size:27px;font-weight:600}select{font:16px var(--sans);min-height:46px;padding:8px 12px;border-radius:8px;border:1.5px solid var(--soft);background:var(--bg);color:var(--ink);max-width:100%}.live{background:var(--bad)!important;border-color:var(--bad)!important;color:light-dark(#fff,#2a0d17)!important}</style>
+</head>
+<body>
+<header class="top"><div class="in"><a class="brand" href="index.html"><b lang="am" aria-hidden="true">አ</b>Amharic Intelligence Academy</a></div></header>
+<main class="app">
+<h1>Recording studio</h1>
+<p class="lead">For the teacher. Read each line at a natural speed in a quiet room. Recordings stay in this browser until you export them.</p>
+<ol><li>Choose a lesson and record its lines. Record again to replace a take.</li><li>Export, then unzip the file into the website’s <b>audio</b> folder.</li><li>Play buttons appear beside those lines for every learner.</li></ol>
+<div class="row mt"><label for="set">Lesson</label><select id="set"></select><button class="main" id="exp">Export recordings</button><span id="msg" role="status"></span></div>
+<div id="list" class="mt"></div>
+</main>
+<script src="js/data.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), sets = [];
+UNITS.forEach((u, i) => sets.push([`Week ${i + 1}: ${u.title}`, [...u.dialogue.map((d, k) => [`u${i + 1}-d${k}`, d.slice(1)]), ...u.words.map((w, k) => [`u${i + 1}-w${k}`, w])]]));
+FEEDEL.forEach((w, i) => sets.push([`Feedel week ${i + 1}: ${w.title}`, [...[...w.letters].map(l => ['f-' + l.codePointAt(0).toString(16), [VOWELS.map((_, k) => String.fromCodePoint(l.codePointAt(0) + k)).join(' '), 'read all seven forms in order', FAMILIES[l][1]]]), ...w.words.map((x, k) => [`f${i + 1}-w${k}`, x]), ...[...(w.passage || []), w.line].map((x, k) => [`f${i + 1}-l${k}`, x])]]));
+const total = sets.reduce((n, s) => n + s[1].length, 0);
+let takes = {}, db = null, rec = null, live = {};
+const player = new Audio();
+const say = t => $('#msg').textContent = t;
+const status = () => say(`${Object.keys(takes).length} of ${total} lines recorded here.`);
+const store = (id, blob) => { takes[id] = blob; if (db) { const t = db.transaction('t', 'readwrite'); t.objectStore('t').put(blob, id); t.onerror = () => say('This take could not be saved in the browser. Export before you close the page.'); } };
+const draw = () => {
+  $('#list').innerHTML = sets[$('#set').value][1].map(([id, l]) => `<div class="li" data-id="${id}"><div><span lang="am">${l[0]}</span><div class="tr"></div></div><div class="row"><button class="rec">${takes[id] ? 'Record again' : 'Record'}</button><button class="pl"${takes[id] || live[id] ? '' : ' disabled'}>Play</button></div></div>`).join('');
+  sets[$('#set').value][1].forEach(([id, l]) => $(`[data-id="${id}"] .tr`).textContent = `${l[1]} (${l[2]})`);
+};
+$('#set').innerHTML = sets.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
+$('#set').onchange = () => { stop(); draw(); };
+const stop = () => { if (rec && rec.state === 'recording') rec.stop(); };
+$('#list').onclick = async e => {
+  const row = e.target.closest('.li'); if (!row) return; const id = row.dataset.id;
+  if (e.target.closest('.pl')) { player.src = takes[id] ? URL.createObjectURL(takes[id]) : 'audio/' + live[id]; player.play(); }
+  if (!e.target.closest('.rec')) return;
+  if (rec && rec.state === 'recording') return stop();
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return say('The microphone is not available here. Open this page on your own website over https and allow the microphone.'); }
+  const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
+  rec = new MediaRecorder(stream, type ? { mimeType: type } : {}); rec.ondataavailable = x => x.data.size && parts.push(x.data);
+  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); store(id, new Blob(parts, { type: rec.mimeType })); draw(); status(); };
+  rec.start(); const b = row.querySelector('.rec'); b.textContent = 'Stop'; b.classList.add('live');
+};
+/* plain zip, no compression: audio is already compressed */
+const crcT = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n; });
+const crc = b => { let c = ~0; for (const x of b) c = crcT[(c ^ x) & 255] ^ c >>> 8; return ~c >>> 0; };
+const zip = files => {
+  const out = [], dir = []; let at = 0, size = 0;
+  for (const [name, data] of files) {
+    const n = new TextEncoder().encode(name), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)), k = crc(data);
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(12, 33, true); h.setUint32(14, k, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, n.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(14, 33, true); c.setUint32(16, k, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, n.length, true); c.setUint32(42, at, true);
+    out.push(h, n, data); dir.push(c, n); at += 30 + n.length + data.length; size += 46 + n.length;
+  }
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, at, true);
+  return new Blob([...out, ...dir, e], { type: 'application/zip' });
+};
+$('#exp').onclick = async () => {
+  stop(); const ids = Object.keys(takes); if (!ids.length) return say('Nothing recorded yet.');
+  const index = { ...live }, files = [];
+  for (const id of ids) { index[id] = id + (/mp4/.test(takes[id].type) ? '.m4a' : '.webm'); files.push([index[id], new Uint8Array(await takes[id].arrayBuffer())]); }
+  files.push(['index.json', new TextEncoder().encode(JSON.stringify(index, null, 1))]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'audio.zip'; a.click(); say(`Exported ${ids.length} recordings.`);
+};
+draw(); status();
+fetch('audio/index.json').then(r => r.ok ? r.json() : {}).then(j => { live = j; draw(); }).catch(() => {});
+try { const o = indexedDB.open('aia-studio', 1); o.onupgradeneeded = () => o.result.createObjectStore('t'); o.onsuccess = () => { db = o.result; const c = db.transaction('t').objectStore('t').openCursor(); c.onsuccess = () => { if (c.result) { takes[c.result.key] ??= c.result.value; c.result.continue(); } else { draw(); status(); } }; }; } catch {}
+}
+</script>
+</body>
+</html>
