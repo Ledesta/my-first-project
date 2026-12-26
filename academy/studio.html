@@ -14,8 +14,8 @@
 <header class="top"><div class="in"><a class="brand" href="index.html"><b lang="am" aria-hidden="true">አ</b>Amharic Intelligence Academy</a></div></header>
 <main class="app">
 <h1>Recording studio</h1>
-<p class="lead">For the teacher. Read each line at a natural speed in a quiet room. Recordings stay in this browser until you export them.</p>
-<ol><li>Choose a lesson and record its lines. Record again to replace a take.</li><li>Export, then unzip the file into the website’s <b>audio</b> folder.</li><li>Play buttons appear beside those lines for every learner.</li></ol>
+<p class="lead">For the teacher. Read each line at a natural speed in a quiet room. <span id="where">Recordings stay in this browser until you export them.</span></p>
+<ol id="how"><li>Choose a lesson and record its lines. Record again to replace a take.</li><li>Export, then unzip the file into the website’s <b>audio</b> folder.</li><li>Play buttons appear beside those lines for every learner.</li></ol>
 <div class="row mt"><label for="set">Lesson</label><select id="set"></select><button class="main" id="exp">Export recordings</button><span id="msg" role="status"></span></div>
 <div id="list" class="mt"></div>
 </main>
@@ -26,13 +26,25 @@ const $ = s => document.querySelector(s), sets = [];
 UNITS.forEach((u, i) => sets.push([`Week ${i + 1}: ${u.title}`, [...u.dialogue.map((d, k) => [`u${i + 1}-d${k}`, d.slice(1)]), ...u.words.map((w, k) => [`u${i + 1}-w${k}`, w])]]));
 FEEDEL.forEach((w, i) => sets.push([`Feedel week ${i + 1}: ${w.title}`, [...[...w.letters].map(l => ['f-' + l.codePointAt(0).toString(16), [VOWELS.map((_, k) => String.fromCodePoint(l.codePointAt(0) + k)).join(' '), 'read all seven forms in order', FAMILIES[l][1]]]), ...w.words.map((x, k) => [`f${i + 1}-w${k}`, x]), ...[...(w.passage || []), w.line].map((x, k) => [`f${i + 1}-l${k}`, x])]]));
 const total = sets.reduce((n, s) => n + s[1].length, 0);
-let takes = {}, db = null, rec = null, live = {};
+const SITE = window.AIA || {}, BASE = SITE.audioBase || 'audio/';
+let takes = {}, db = null, rec = null, live = SITE.audio || {};
 const player = new Audio();
 const say = t => $('#msg').textContent = t;
-const status = () => say(`${Object.keys(takes).length} of ${total} lines recorded here.`);
+const count = () => new Set([...Object.keys(takes), ...Object.keys(live)]).size;
+const status = () => say(`${count()} of ${total} lines recorded.`);
+/* On the WordPress site each take goes straight to the lessons. */
+const upload = async (id, blob) => {
+  say('Saving to the website…');
+  try {
+    const r = await fetch(SITE.save + id, { method: 'POST', headers: { 'X-WP-Nonce': SITE.nonce, 'Content-Type': 'application/octet-stream' }, body: blob });
+    const j = await r.json(); if (!r.ok) throw new Error(j.message);
+    live[id] = j.file; if (takes[id] === blob) drop(id); draw(); say(`Saved. ${count()} of ${total} lines recorded.`);
+  } catch (e) { say(`Not saved to the website: ${e.message} Your take is kept in this browser. Reload this page to try again.`); }
+};
+const drop = id => { delete takes[id]; if (db) db.transaction('t', 'readwrite').objectStore('t').delete(id); };
 const store = (id, blob) => { takes[id] = blob; if (db) { const t = db.transaction('t', 'readwrite'); t.objectStore('t').put(blob, id); t.onerror = () => say('This take could not be saved in the browser. Export before you close the page.'); } };
 const draw = () => {
-  $('#list').innerHTML = sets[$('#set').value][1].map(([id, l]) => `<div class="li" data-id="${id}"><div><span lang="am">${l[0]}</span><div class="tr"></div></div><div class="row"><button class="rec">${takes[id] ? 'Record again' : 'Record'}</button><button class="pl"${takes[id] || live[id] ? '' : ' disabled'}>Play</button></div></div>`).join('');
+  $('#list').innerHTML = sets[$('#set').value][1].map(([id, l]) => `<div class="li" data-id="${id}"><div><span lang="am">${l[0]}</span><div class="tr"></div></div><div class="row"><button class="rec">${takes[id] || live[id] ? 'Record again' : 'Record'}</button><button class="pl"${takes[id] || live[id] ? '' : ' disabled'}>Play</button></div></div>`).join('');
   sets[$('#set').value][1].forEach(([id, l]) => $(`[data-id="${id}"] .tr`).textContent = `${l[1]} (${l[2]})`);
 };
 $('#set').innerHTML = sets.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
@@ -40,13 +52,13 @@ $('#set').onchange = () => { stop(); draw(); };
 const stop = () => { if (rec && rec.state === 'recording') rec.stop(); };
 $('#list').onclick = async e => {
   const row = e.target.closest('.li'); if (!row) return; const id = row.dataset.id;
-  if (e.target.closest('.pl')) { player.src = takes[id] ? URL.createObjectURL(takes[id]) : 'audio/' + live[id]; player.play(); }
+  if (e.target.closest('.pl')) { player.src = takes[id] ? URL.createObjectURL(takes[id]) : BASE + live[id]; player.play(); }
   if (!e.target.closest('.rec')) return;
   if (rec && rec.state === 'recording') return stop();
   let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return say('The microphone is not available here. Open this page on your own website over https and allow the microphone.'); }
   const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
   rec = new MediaRecorder(stream, type ? { mimeType: type } : {}); rec.ondataavailable = x => x.data.size && parts.push(x.data);
-  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); store(id, new Blob(parts, { type: rec.mimeType })); draw(); status(); };
+  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); const blob = new Blob(parts, { type: rec.mimeType }); store(id, blob); draw(); status(); if (SITE.save) upload(id, blob); };
   rec.start(); const b = row.querySelector('.rec'); b.textContent = 'Stop'; b.classList.add('live');
 };
 /* plain zip, no compression: audio is already compressed */
@@ -71,8 +83,8 @@ $('#exp').onclick = async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'audio.zip'; a.click(); say(`Exported ${ids.length} recordings.`);
 };
 draw(); status();
-fetch('audio/index.json').then(r => r.ok ? r.json() : {}).then(j => { live = j; draw(); }).catch(() => {});
-try { const o = indexedDB.open('aia-studio', 1); o.onupgradeneeded = () => o.result.createObjectStore('t'); o.onsuccess = () => { db = o.result; const c = db.transaction('t').objectStore('t').openCursor(); c.onsuccess = () => { if (c.result) { takes[c.result.key] ??= c.result.value; c.result.continue(); } else { draw(); status(); } }; }; } catch {}
+if (SITE.save) { $('#exp').hidden = true; $('#where').textContent = 'Each recording is saved to the website as soon as you press Stop.'; $('#how').innerHTML = '<li>Choose a lesson and record its lines.</li><li>Press Play to check each one. Record again to replace it.</li><li>Learners hear it the next time they open the lesson.</li>'; } else fetch('audio/index.json').then(r => r.ok ? r.json() : {}).then(j => { live = j; draw(); }).catch(() => {});
+try { const o = indexedDB.open('aia-studio', 1); o.onupgradeneeded = () => o.result.createObjectStore('t'); o.onsuccess = () => { db = o.result; const c = db.transaction('t').objectStore('t').openCursor(); c.onsuccess = () => { if (c.result) { takes[c.result.key] ??= c.result.value; c.result.continue(); } else { draw(); status(); if (SITE.save) (async () => { for (const id of Object.keys(takes)) await upload(id, takes[id]); })(); } }; }; } catch {}
 }
 </script>
 </body>

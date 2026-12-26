@@ -9,6 +9,7 @@ A static website for learning Amharic: an eight-week beginner course, the Feedel
 | `css/site.css` | Design |
 | `studio.html` | Recording page for the teacher (not linked from the site) |
 | `audio/` | Recordings, plus `index.json` listing them. Play buttons appear only for listed lines. |
+| `wordpress/` | WordPress plugin. `wordpress/build.sh` makes the zip to upload under Plugins > Add New. It serves the course at `/academy/` and the recording page at `/academy/studio/`. |
 | `check-content.js` | `node check-content.js` confirms that Feedel words use only letters already taught |
 
 Recordings are matched by position (`u1-d0` is week 1, first dialogue line), so re-record a line if you reorder the lists in `data.js`.

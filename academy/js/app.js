@@ -19,9 +19,10 @@ const addCards = (prefix, words) => { words.forEach((_, i) => { const id = `${pr
 const due = () => Object.keys(S.cards).filter(id => cardData(id) && S.cards[id].due <= today());
 
 /* ---------- audio: files listed in audio/index.json play; others show no button ---------- */
-let AUDIO = {}; const player = new Audio();
+const SITE = window.AIA || {}, AUDIO_BASE = SITE.audioBase || 'audio/';
+let AUDIO = SITE.audio || {}; const player = new Audio();
 const say = id => AUDIO[id] ? `<button class="play" data-play="${id}" aria-label="Play"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1l14 8-14 8z" fill="currentColor"/></svg></button>` : '';
-document.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) { player.src = 'audio/' + AUDIO[b.dataset.play]; player.play().catch(() => {}); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) { player.src = AUDIO_BASE + AUDIO[b.dataset.play]; player.play().catch(() => {}); } });
 const soundNote = id => AUDIO[id] ? '' : '<p class="note">Voice recordings for this lesson are still to come. Until then, read the pronunciation line aloud. Hold every doubled consonant a little longer.</p>';
 
 /* ---------- tilet: one woven motif per week ---------- */
@@ -156,8 +157,8 @@ const unitView = n => {
   };
   const clock = () => `<div class="card" style="text-align:left"><h3>The Ethiopian clock</h3><label for="hr" class="tr">Move the hour</label><input type="range" id="hr" min="0" max="23" value="9"><div class="clk"><div><span class="tr">Your watch</span><b id="c1"></b></div><div><span class="tr">In Ethiopia you say</span><b id="c2" lang="am"></b><span class="tr" id="c3"></span></div></div></div>`;
   const pattern = () => {
-    const p = u.pattern;
-    pane.innerHTML = `${u.clock ? clock() : ''}<h2${u.clock ? ' class="mt"' : ''}>${p.title}</h2><p class="lead">${mixed(p.text)}</p><div class="scroll"><table><thead><tr>${p.head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${p.rows.map(r => `<tr>${r.map(c => `<td>${mixed(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${nextBtn()}`;
+    const p = u.pattern, x = u.extra, table = q => `<div class="scroll"><table><thead><tr>${q.head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${q.rows.map(r => `<tr>${r.map(c => `<td>${mixed(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    pane.innerHTML = `${u.clock ? clock() : ''}<h2${u.clock ? ' class="mt"' : ''}>${p.title}</h2><p class="lead">${mixed(p.text)}</p>${table(p)}${x ? `<section class="b"><h2>${x.title}</h2><p>${mixed(x.text)}</p>${table(x)}</section>` : ''}${nextBtn()}`;
     if (u.clock) {
       const H = [['አስራ ሁለት', 'asra hulätt'], ['አንድ', 'and'], ['ሁለት', 'hulätt'], ['ሦስት', 'sost'], ['አራት', 'aratt'], ['አምስት', 'amməst'], ['ስድስት', 'səddəst'], ['ሰባት', 'säbatt'], ['ስምንት', 'səmmənt'], ['ዘጠኝ', 'zäṭäñ'], ['አስር', 'assər'], ['አስራ አንድ', 'asra and']];
       const set = () => { const h = +$('#hr').value, e = H[(h + 6) % 12]; $('#c1').textContent = `${h % 12 || 12}:00 ${h < 12 ? 'am' : 'pm'}`; $('#c2').textContent = e[0] + ' ሰዓት'; $('#c3').textContent = `${e[1]} sä’at, “${(h + 6) % 12 || 12} o’clock”`; };
@@ -280,5 +281,5 @@ const route = () => {
   if (!first) { scrollTo({ top: 0, behavior: 'instant' }); $('#main').focus({ preventScroll: true }); } first = false;
 };
 addEventListener('hashchange', route); route();
-fetch('audio/index.json').then(r => r.ok ? r.json() : {}).then(a => { AUDIO = a; if (Object.keys(a).length) route(); }).catch(() => {});
+if (!SITE.audio) fetch('audio/index.json').then(r => r.ok ? r.json() : {}).then(a => { AUDIO = a; if (Object.keys(a).length) route(); }).catch(() => {});
 }
